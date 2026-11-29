@@ -1,5 +1,9 @@
 # Token Radar
 
+[![Token Radar](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
+[![Rank](https://make.fun/badge/token-radar-01/Ronaldddfrm/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01)
+[![Reward](https://make.fun/badge/token-radar-01/Ronaldddfrm/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01)
+
 Ranks pre-token protocols by implied token value, with a farm plan for each.
 
 ## What it does
@@ -23,4 +27,6 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.js
 - `screenshots/` — captures of the dashboard.
 - `dossier.json` — the entry dossier.
 
-Built for the make.fun bounty `token-radar-01`.
+Built for the make.fun bounty [token-radar-01](https://make.fun/bounty/token-radar-01).
+
+Referral code: hvvdtetx
