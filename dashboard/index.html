@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Transparent fitted values for pre-token protocols.">
+<title>Token Radar — fitted pre-token values</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#controls">Skip to protocol filters</a>
+<main id="app" class="shell" aria-busy="true">
+<header class="masthead">
+  <p class="eyebrow"><span class="signal" aria-hidden="true"></span> Independent protocol research</p>
+  <h1>Token Radar<span class="title-dot">.</span></h1>
+  <p id="subtitle" class="subtitle">Loading the fitted snapshot…</p>
+</header>
+<section id="kpis" class="kpis" aria-label="Model validation and board coverage"></section>
+<section id="controls" class="controls" aria-label="Filter and sort the board">
+  <div class="search-field"><label for="q">Find a protocol</label><input id="q" type="search" placeholder="Search name or slug" autocomplete="off"></div>
+  <div><label for="lane">Lane</label><select id="lane"><option value="">All lanes</option><option>Dexs</option><option>Lending</option><option>Yield</option><option>Staking</option><option>Bridge</option><option>RWA</option><option>Other</option></select></div>
+  <div><label for="category">Category</label><select id="category"><option value="">All categories</option></select></div>
+  <div><label for="sort">Sort by</label><select id="sort"><option value="implied">Implied value</option><option value="tvl">TVL</option><option value="growth">7d growth</option><option value="age">Age</option><option value="fdv">FDV</option></select></div>
+  <label class="check"><input id="watchlistOnly" type="checkbox"> Watchlist only</label>
+</section>
+<section class="board-panel" aria-labelledby="boardTitle">
+  <div class="section-heading"><div><p class="eyebrow">The opportunity board</p><h2 id="boardTitle">Pre-token protocols</h2></div><p id="resultCount" class="result-count"></p></div>
+  <div class="table-wrap"><table id="board"><thead><tr>
+    <th data-sort="rank"><button type="button">Rank</button></th>
+    <th data-sort="protocol"><button type="button">Protocol</button></th>
+    <th data-sort="lane"><button type="button">Lane</button></th>
+    <th data-sort="category"><button type="button">Category</button></th>
+    <th data-sort="chains"><button type="button">Chains</button></th>
+    <th data-sort="tvl"><button type="button">TVL</button></th>
+    <th data-sort="growth"><button type="button">7d</button></th>
+    <th data-sort="fdv"><button type="button">FDV</button></th>
+    <th data-sort="likelihood"><button type="button">Likelihood</button></th>
+    <th data-sort="implied"><button type="button">Implied value</button></th>
+    <th data-sort="per1k"><button type="button">Per $1k</button></th>
+  </tr></thead><tbody id="boardBody"></tbody></table></div>
+  <p id="empty" class="empty" hidden>No protocols match these filters.</p>
+</section>
+<section id="liveWrap" class="live-section"><div class="section-heading"><div><p class="eyebrow">Market reference</p><h2>Live tokens (already trading — shown, never ranked)</h2></div></div><div id="live" class="live-grid"></div></section>
+<section id="methodology" class="methodology"><div class="section-heading"><div><p class="eyebrow">Open methodology</p><h2>How the values are fitted</h2></div></div><div id="methodText"></div></section>
+</main>
+<dialog id="dialog" aria-label="Protocol details"></dialog>
+<footer id="foot" class="foot"></footer>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
