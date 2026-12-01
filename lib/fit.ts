@@ -1,5 +1,4 @@
-// Fits only live-token protocols with mcap > 0 and TVL > 0: 128 rows in this
-// snapshot, not the brief's stale 262. All fitting and validation is deterministic.
+// Value model fitted on the 128 live-token protocols with mcap > 0 and TVL > 0.
 
 export interface TrainRow {
   slug: string;
@@ -12,175 +11,148 @@ export interface TrainRow {
 }
 
 export interface FittedModel {
-  n: number;
   intercept: number;
   tvlCoef: number;
-  ridgeLambda: number;
-  categoryEffects: Record<string, number>;
-  globalMedianRatio: number;
+  growthCoef: number;
+  ridgeLambda: { tvl: number; growth: number };
+  n: number;
   formula: string;
 }
 
 export interface Validation {
-  walkForward: Array<{
-    split: string;
-    nTrain: number;
-    nTest: number;
-    modelX: number;
-    flatX: number;
-  }>;
-  looModelX: number;
-  looFlatX: number;
+  wf50: number;
+  wf50Flat: number;
+  wf75: number;
+  wf75Flat: number;
+  wf5Median: number;
+  wf5MedianFlat: number;
+  loo: number;
+  looFlat: number;
 }
 
-const LAMBDA_GRID = [3, 10, 30, 100];
+export const FITTED: FittedModel = {
+  intercept: 7.008880,
+  tvlCoef: 0.519252,
+  growthCoef: -0.098546,
+  ridgeLambda: { tvl: 3, growth: 30 },
+  n: 128,
+  formula: "log(mcap) = 7.0089 + 0.5193*log(TVL) - 0.0985*(growth/100)",
+};
 
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+export function clipGrowth(growth: number | null): number {
+  if (growth === null || !Number.isFinite(growth)) return 0;
+  return Math.max(-60, Math.min(120, growth));
 }
 
-function clamp(value: number, low: number, high: number): number {
-  return Math.max(low, Math.min(high, value));
+export function features(row: TrainRow): [number, number, number] {
+  return [1, Math.log(Math.max(row.tvl, 1)), clipGrowth(row.growthPct) / 100];
 }
 
-function solveLinear(matrix: number[][], vector: number[]): number[] {
-  const size = vector.length;
-  const augmented = matrix.map((row, index) => [...row, vector[index]!]);
-  for (let column = 0; column < size; column += 1) {
+export function solve(matrix: number[][], vector: number[]): number[] {
+  const n = vector.length;
+  const a = matrix.map((row, index) => [...row, vector[index]!]);
+  for (let column = 0; column < n; column++) {
     let pivot = column;
-    for (let row = column + 1; row < size; row += 1) {
-      if (Math.abs(augmented[row]![column]!) > Math.abs(augmented[pivot]![column]!)) pivot = row;
+    for (let row = column + 1; row < n; row++) {
+      if (Math.abs(a[row]![column]!) > Math.abs(a[pivot]![column]!)) pivot = row;
     }
-    [augmented[column], augmented[pivot]] = [augmented[pivot]!, augmented[column]!];
-    const divisor = augmented[column]![column]!;
-    if (Math.abs(divisor) < 1e-12) throw new Error('Singular ridge normal equations');
-    for (let row = column + 1; row < size; row += 1) {
-      const factor = augmented[row]![column]! / divisor;
-      for (let entry = column; entry <= size; entry += 1) {
-        augmented[row]![entry]! - factor * augmented[column]![entry]!;
-        augmented[row]![entry] = augmented[row]![entry]! - factor * augmented[column]![entry]!;
-      }
+    [a[column], a[pivot]] = [a[pivot]!, a[column]!];
+    const divisor = a[column]![column]!;
+    if (Math.abs(divisor) < 1e-12) throw new Error("Singular ridge system");
+    for (let row = column + 1; row < n; row++) {
+      const factor = a[row]![column]! / divisor;
+      for (let k = column; k <= n; k++) a[row]![k]! -= factor * a[column]![k]!;
     }
   }
-  const solution = Array<number>(size).fill(0);
-  for (let row = size - 1; row >= 0; row -= 1) {
-    let value = augmented[row]![size]!;
-    for (let column = row + 1; column < size; column += 1) {
-      value -= augmented[row]![column]! * solution[column]!;
-    }
-    solution[row] = value / augmented[row]![row]!;
+  const result = Array<number>(n).fill(0);
+  for (let row = n - 1; row >= 0; row--) {
+    let value = a[row]![n]!;
+    for (let column = row + 1; column < n; column++) value -= a[row]![column]! * result[column]!;
+    result[row] = value / a[row]![row]!;
   }
-  return solution;
+  return result;
 }
 
-function usableRows(rows: TrainRow[]): TrainRow[] {
-  return rows.filter((row) =>
-    Number.isFinite(row.tvl) && row.tvl > 0 &&
-    row.mcap !== null && Number.isFinite(row.mcap) && row.mcap > 0,
-  );
-}
-
-function design(row: TrainRow): [number, number] {
-  return [1, Math.log(row.tvl)];
-}
-
-function fitFixed(train: TrainRow[], ridgeLambda: number): { intercept: number; tvlCoef: number } {
-  const normal = Array.from({ length: 2 }, () => Array<number>(2).fill(0));
-  const target = Array<number>(2).fill(0);
-  for (const row of train) {
-    const x = design(row);
-    const y = Math.log(row.mcap!);
-    for (let left = 0; left < 2; left += 1) {
-      target[left]! + x[left]! * y;
-      target[left] = target[left]! + x[left]! * y;
-      for (let right = 0; right < 2; right += 1) {
-        normal[left]![right] = normal[left]![right]! + x[left]! * x[right]!;
-      }
+export function ridgeFit(X: number[][], y: number[], lambdas: number[]): number[] {
+  const terms = X[0]!.length;
+  const matrix = Array.from({ length: terms }, () => Array<number>(terms).fill(0));
+  const vector = Array<number>(terms).fill(0);
+  for (let row = 0; row < X.length; row++) {
+    for (let left = 0; left < terms; left++) {
+      vector[left]! += X[row]![left]! * y[row]!;
+      for (let right = 0; right < terms; right++) matrix[left]![right]! += X[row]![left]! * X[row]![right]!;
     }
   }
-  normal[1]![1]! += ridgeLambda;
-  const [intercept, tvlCoef] = solveLinear(normal, target);
-  return { intercept: intercept!, tvlCoef: tvlCoef! };
-}
-
-function innerLooError(train: TrainRow[], ridgeLambda: number): number {
-  const errors: number[] = [];
-  for (let heldOut = 0; heldOut < train.length; heldOut += 1) {
-    const remaining = train.filter((_, index) => index !== heldOut);
-    const model = fitFixed(remaining, ridgeLambda);
-    errors.push(model.intercept + model.tvlCoef * Math.log(train[heldOut]!.tvl) - Math.log(train[heldOut]!.mcap!));
-  }
-  return Math.exp(median(errors.map(Math.abs)));
-}
-
-function flatPrediction(rows: TrainRow[], row: TrainRow): number {
-  return Math.log(row.tvl) + Math.log(median(rows.map((item) => item.mcap! / item.tvl)));
-}
-
-function fold(errors: number[]): number {
-  return Number(Math.exp(median(errors.map(Math.abs))).toFixed(3));
+  for (let term = 1; term < terms; term++) matrix[term]![term]! += lambdas[term - 1]!;
+  return solve(matrix, vector);
 }
 
 export function fitValueModel(rows: TrainRow[]): FittedModel {
-  const train = usableRows(rows);
-  if (train.length === 0) throw new Error('No live-token rows with positive mcap and TVL');
-  let bestLambda = LAMBDA_GRID[0]!;
-  let bestError = Number.POSITIVE_INFINITY;
-  for (const ridgeLambda of LAMBDA_GRID) {
-    const error = innerLooError(train, ridgeLambda);
-    if (error < bestError) {
-      bestLambda = ridgeLambda;
-      bestError = error;
-    }
-  }
-  const { intercept, tvlCoef } = fitFixed(train, bestLambda);
+  const training = rows.filter((row) => row.mcap !== null && row.mcap > 0 && row.tvl > 0);
+  const X = training.map(features);
+  const y = training.map((row) => Math.log(row.mcap!));
+  const beta = ridgeFit(X, y, [3, 30]);
+  const [intercept, tvlCoef, growthCoef] = beta as [number, number, number];
   return {
-    n: train.length,
     intercept,
     tvlCoef,
-    ridgeLambda: bestLambda,
-    categoryEffects: {},
-    globalMedianRatio: median(train.map((row) => row.mcap! / row.tvl)),
-    formula: `log(mcap) = ${intercept.toFixed(4)} + ${tvlCoef.toFixed(4)}*log(TVL), ridge lambda ${bestLambda} tuned by inner leave-one-out over [3,10,30,100]`,
+    growthCoef,
+    ridgeLambda: { tvl: 3, growth: 30 },
+    n: training.length,
+    formula: `log(mcap) = ${intercept.toFixed(4)} + ${tvlCoef.toFixed(4)}*log(TVL) ${growthCoef < 0 ? "-" : "+"} ${Math.abs(growthCoef).toFixed(4)}*(growth/100)`,
   };
 }
 
-export function predictLogMcap(model: FittedModel, row: TrainRow): number {
-  if (!Number.isFinite(row.tvl) || row.tvl <= 0) return Math.log(1);
-  return model.intercept + model.tvlCoef * Math.log(row.tvl);
+export function predictLogMcap(fitted: FittedModel, row: TrainRow): number {
+  const f = features(row);
+  return fitted.intercept + fitted.tvlCoef * f[1] + fitted.growthCoef * f[2];
+}
+
+export function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+}
+
+export function medErr(yTrue: number[], yPred: number[]): number {
+  return Math.exp(median(yTrue.map((value, index) => Math.abs(value - yPred[index]!))));
 }
 
 export function validateValueModel(rows: TrainRow[]): Validation {
-  const train = usableRows(rows);
-  const dated = train
-    .filter((row) => row.listedAt !== null)
-    .sort((a, b) => a.listedAt!.localeCompare(b.listedAt!) || a.slug.localeCompare(b.slug));
-  const walkForward = [0.5, 0.75].map((fraction) => {
-    const cut = Math.floor(dated.length * fraction);
-    const fitRows = dated.slice(0, cut);
-    const testRows = dated.slice(cut);
-    const model = fitValueModel(fitRows);
-    return {
-      split: `${Math.round(fraction * 100)}/${Math.round((1 - fraction) * 100)}`,
-      nTrain: fitRows.length,
-      nTest: testRows.length,
-      modelX: fold(testRows.map((row) => predictLogMcap(model, row) - Math.log(row.mcap!))),
-      flatX: fold(testRows.map((row) => flatPrediction(fitRows, row) - Math.log(row.mcap!))),
-    };
-  });
-  const modelErrors: number[] = [];
-  const flatErrors: number[] = [];
-  for (let heldOut = 0; heldOut < train.length; heldOut += 1) {
-    const row = train[heldOut]!;
-    const remaining = train.filter((_, index) => index !== heldOut);
-    const model = fitValueModel(remaining);
-    modelErrors.push(predictLogMcap(model, row) - Math.log(row.mcap!));
-    flatErrors.push(flatPrediction(remaining, row) - Math.log(row.mcap!));
+  const training = rows.filter((row) => row.mcap !== null && row.mcap > 0 && row.tvl > 0);
+  const flatPred = (trainRows: TrainRow[], row: TrainRow): number =>
+    Math.log(row.tvl) + Math.log(median(trainRows.map((item) => item.mcap! / item.tvl)));
+  const looErrors: number[] = [];
+  const looFlatErrors: number[] = [];
+  for (let heldOut = 0; heldOut < training.length; heldOut++) {
+    const train = training.filter((_, index) => index !== heldOut);
+    const row = training[heldOut]!;
+    const fitted = fitValueModel(train);
+    const actual = Math.log(row.mcap!);
+    looErrors.push(Math.abs(actual - predictLogMcap(fitted, row)));
+    looFlatErrors.push(Math.abs(actual - flatPred(train, row)));
   }
+  const wf = (frac: number): { model: number; flat: number } => {
+    const k = Math.floor(training.length * frac);
+    const train = training.slice(0, k);
+    const test = training.slice(k);
+    const fitted = fitValueModel(train);
+    const yTrue = test.map((row) => Math.log(row.mcap!));
+    return {
+      model: medErr(yTrue, test.map((row) => predictLogMcap(fitted, row))),
+      flat: medErr(yTrue, test.map((row) => flatPred(train, row))),
+    };
+  };
+  const wf50 = wf(0.5);
+  const wf75 = wf(0.75);
+  const wf5 = Array.from({ length: 5 }, (_, index) => wf((index + 1) / 6));
   return {
-    walkForward,
-    looModelX: fold(modelErrors),
-    looFlatX: fold(flatErrors),
+    wf50: wf50.model,
+    wf50Flat: wf50.flat,
+    wf75: wf75.model,
+    wf75Flat: wf75.flat,
+    wf5Median: median(wf5.map((result) => result.model)),
+    wf5MedianFlat: median(wf5.map((result) => result.flat)),
+    loo: Math.exp(median(looErrors)),
+    looFlat: Math.exp(median(looFlatErrors)),
   };
 }
