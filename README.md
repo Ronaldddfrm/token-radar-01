@@ -1,8 +1,8 @@
 # Token Radar
 
-[![Token Radar](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
-[![Rank](https://make.fun/badge/Ronaldddfrm/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01)
-[![Reward](https://make.fun/badge/Ronaldddfrm/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01)
+[![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![rank](https://make.fun/badge/token-radar-01/Ronaldddfrm/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![reward](https://make.fun/badge/token-radar-01/Ronaldddfrm/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
 A transparent radar for valuing pre-token protocols and turning each estimate into a concrete farming plan. Built for the [Token Radar bounty](https://make.fun/bounty/token-radar-01) on make.fun.
 
