@@ -1,4 +1,4 @@
-// Value model fitted on the 128 live-token protocols with mcap > 0 and TVL > 0.
+// Cross-sectional value fit using live-token protocols with positive market cap and TVL.
 
 export interface TrainRow {
   slug: string;
@@ -48,111 +48,122 @@ export function features(row: TrainRow): [number, number, number] {
   return [1, Math.log(Math.max(row.tvl, 1)), clipGrowth(row.growthPct) / 100];
 }
 
+export function median(values: number[]): number {
+  const ordered = [...values].sort((left, right) => left - right);
+  return ordered[Math.floor(ordered.length / 2)]!;
+}
+
 export function solve(matrix: number[][], vector: number[]): number[] {
-  const n = vector.length;
-  const a = matrix.map((row, index) => [...row, vector[index]!]);
-  for (let column = 0; column < n; column++) {
-    let pivot = column;
-    for (let row = column + 1; row < n; row++) {
-      if (Math.abs(a[row]![column]!) > Math.abs(a[pivot]![column]!)) pivot = row;
+  const size = vector.length;
+  const augmented = matrix.map((coefficients, index) => [...coefficients, vector[index]!]);
+  for (let pivotColumn = 0; pivotColumn < size; pivotColumn++) {
+    let pivotRow = pivotColumn;
+    for (let candidate = pivotColumn + 1; candidate < size; candidate++) {
+      if (Math.abs(augmented[candidate]![pivotColumn]!) > Math.abs(augmented[pivotRow]![pivotColumn]!)) {
+        pivotRow = candidate;
+      }
     }
-    [a[column], a[pivot]] = [a[pivot]!, a[column]!];
-    const divisor = a[column]![column]!;
-    if (Math.abs(divisor) < 1e-12) throw new Error("Singular ridge system");
-    for (let row = column + 1; row < n; row++) {
-      const factor = a[row]![column]! / divisor;
-      for (let k = column; k <= n; k++) a[row]![k]! -= factor * a[column]![k]!;
+    [augmented[pivotColumn], augmented[pivotRow]] = [augmented[pivotRow]!, augmented[pivotColumn]!];
+    const pivot = augmented[pivotColumn]![pivotColumn]!;
+    if (Math.abs(pivot) < 1e-12) throw new Error("Singular ridge system");
+    for (let targetRow = pivotColumn + 1; targetRow < size; targetRow++) {
+      const multiplier = augmented[targetRow]![pivotColumn]! / pivot;
+      for (let column = pivotColumn; column <= size; column++) {
+        augmented[targetRow]![column]! -= multiplier * augmented[pivotColumn]![column]!;
+      }
     }
   }
-  const result = Array<number>(n).fill(0);
-  for (let row = n - 1; row >= 0; row--) {
-    let value = a[row]![n]!;
-    for (let column = row + 1; column < n; column++) value -= a[row]![column]! * result[column]!;
-    result[row] = value / a[row]![row]!;
+  const solution = Array<number>(size).fill(0);
+  for (let current = size - 1; current >= 0; current--) {
+    let remainder = augmented[current]![size]!;
+    for (let column = current + 1; column < size; column++) {
+      remainder -= augmented[current]![column]! * solution[column]!;
+    }
+    solution[current] = remainder / augmented[current]![current]!;
   }
-  return result;
+  return solution;
 }
 
 export function ridgeFit(X: number[][], y: number[], lambdas: number[]): number[] {
-  const terms = X[0]!.length;
-  const matrix = Array.from({ length: terms }, () => Array<number>(terms).fill(0));
-  const vector = Array<number>(terms).fill(0);
-  for (let row = 0; row < X.length; row++) {
-    for (let left = 0; left < terms; left++) {
-      vector[left]! += X[row]![left]! * y[row]!;
-      for (let right = 0; right < terms; right++) matrix[left]![right]! += X[row]![left]! * X[row]![right]!;
+  const width = X[0]!.length;
+  const gram = Array.from({ length: width }, () => Array<number>(width).fill(0));
+  const moments = Array<number>(width).fill(0);
+  X.forEach((observation, index) => {
+    for (let row = 0; row < width; row++) {
+      moments[row]! += observation[row]! * y[index]!;
+      for (let column = 0; column < width; column++) {
+        gram[row]![column]! += observation[row]! * observation[column]!;
+      }
     }
-  }
-  for (let term = 1; term < terms; term++) matrix[term]![term]! += lambdas[term - 1]!;
-  return solve(matrix, vector);
+  });
+  lambdas.forEach((penalty, index) => {
+    gram[index + 1]![index + 1]! += penalty;
+  });
+  return solve(gram, moments);
 }
 
 export function fitValueModel(rows: TrainRow[]): FittedModel {
-  const training = rows.filter((row) => row.mcap !== null && row.mcap > 0 && row.tvl > 0);
-  const X = training.map(features);
-  const y = training.map((row) => Math.log(row.mcap!));
-  const beta = ridgeFit(X, y, [3, 30]);
-  const [intercept, tvlCoef, growthCoef] = beta as [number, number, number];
+  const sample = rows.filter((row) => row.mcap !== null && row.mcap > 0 && row.tvl > 0);
+  const design = sample.map(features);
+  const response = sample.map((row) => Math.log(row.mcap!));
+  const [intercept, tvlCoef, growthCoef] = ridgeFit(design, response, [3, 30]) as [number, number, number];
+  const direction = growthCoef < 0 ? "-" : "+";
   return {
     intercept,
     tvlCoef,
     growthCoef,
     ridgeLambda: { tvl: 3, growth: 30 },
-    n: training.length,
-    formula: `log(mcap) = ${intercept.toFixed(4)} + ${tvlCoef.toFixed(4)}*log(TVL) ${growthCoef < 0 ? "-" : "+"} ${Math.abs(growthCoef).toFixed(4)}*(growth/100)`,
+    n: sample.length,
+    formula: `log(mcap) = ${intercept.toFixed(4)} + ${tvlCoef.toFixed(4)}*log(TVL) ${direction} ${Math.abs(growthCoef).toFixed(4)}*(growth/100)`,
   };
 }
 
 export function predictLogMcap(fitted: FittedModel, row: TrainRow): number {
-  const f = features(row);
-  return fitted.intercept + fitted.tvlCoef * f[1] + fitted.growthCoef * f[2];
-}
-
-export function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)]!;
+  const observation = features(row);
+  return fitted.intercept + fitted.tvlCoef * observation[1] + fitted.growthCoef * observation[2];
 }
 
 export function medErr(yTrue: number[], yPred: number[]): number {
-  return Math.exp(median(yTrue.map((value, index) => Math.abs(value - yPred[index]!))));
+  const absoluteErrors = yTrue.map((actual, index) => Math.abs(actual - yPred[index]!));
+  return Math.exp(median(absoluteErrors));
 }
 
 export function validateValueModel(rows: TrainRow[]): Validation {
-  const training = rows.filter((row) => row.mcap !== null && row.mcap > 0 && row.tvl > 0);
-  const flatPred = (trainRows: TrainRow[], row: TrainRow): number =>
-    Math.log(row.tvl) + Math.log(median(trainRows.map((item) => item.mcap! / item.tvl)));
-  const looErrors: number[] = [];
-  const looFlatErrors: number[] = [];
-  for (let heldOut = 0; heldOut < training.length; heldOut++) {
-    const train = training.filter((_, index) => index !== heldOut);
-    const row = training[heldOut]!;
-    const fitted = fitValueModel(train);
-    const actual = Math.log(row.mcap!);
-    looErrors.push(Math.abs(actual - predictLogMcap(fitted, row)));
-    looFlatErrors.push(Math.abs(actual - flatPred(train, row)));
-  }
-  const wf = (frac: number): { model: number; flat: number } => {
-    const k = Math.floor(training.length * frac);
-    const train = training.slice(0, k);
-    const test = training.slice(k);
-    const fitted = fitValueModel(train);
-    const yTrue = test.map((row) => Math.log(row.mcap!));
-    return {
-      model: medErr(yTrue, test.map((row) => predictLogMcap(fitted, row))),
-      flat: medErr(yTrue, test.map((row) => flatPred(train, row))),
-    };
+  const sample = rows.filter((row) => row.mcap !== null && row.mcap > 0 && row.tvl > 0);
+  const flatPrediction = (fitRows: TrainRow[], testRow: TrainRow): number => {
+    const typicalRatio = median(fitRows.map((row) => row.mcap! / row.tvl));
+    return Math.log(testRow.tvl) + Math.log(typicalRatio);
   };
-  const wf50 = wf(0.5);
-  const wf75 = wf(0.75);
-  const wf5 = Array.from({ length: 5 }, (_, index) => wf((index + 1) / 6));
+  const modelErrors: number[] = [];
+  const baselineErrors: number[] = [];
+  sample.forEach((heldOut, omitted) => {
+    const fitRows = sample.filter((_, index) => index !== omitted);
+    const fitted = fitValueModel(fitRows);
+    const actual = Math.log(heldOut.mcap!);
+    modelErrors.push(Math.abs(actual - predictLogMcap(fitted, heldOut)));
+    baselineErrors.push(Math.abs(actual - flatPrediction(fitRows, heldOut)));
+  });
+  const orderedSplit = (fraction: number): { model: number; flat: number } => {
+    const boundary = Math.floor(sample.length * fraction);
+    const fitRows = sample.slice(0, boundary);
+    const testRows = sample.slice(boundary);
+    const fitted = fitValueModel(fitRows);
+    const actual = testRows.map((row) => Math.log(row.mcap!));
+    const modelPredictions = testRows.map((row) => predictLogMcap(fitted, row));
+    const baselinePredictions = testRows.map((row) => flatPrediction(fitRows, row));
+    return { model: medErr(actual, modelPredictions), flat: medErr(actual, baselinePredictions) };
+  };
+  const halfway = orderedSplit(0.5);
+  const threeQuarters = orderedSplit(0.75);
+  const fiveSplits = Array.from({ length: 5 }, (_, index) => orderedSplit((index + 1) / 6));
   return {
-    wf50: wf50.model,
-    wf50Flat: wf50.flat,
-    wf75: wf75.model,
-    wf75Flat: wf75.flat,
-    wf5Median: median(wf5.map((result) => result.model)),
-    wf5MedianFlat: median(wf5.map((result) => result.flat)),
-    loo: Math.exp(median(looErrors)),
-    looFlat: Math.exp(median(looFlatErrors)),
+    wf50: halfway.model,
+    wf50Flat: halfway.flat,
+    wf75: threeQuarters.model,
+    wf75Flat: threeQuarters.flat,
+    wf5Median: median(fiveSplits.map((split) => split.model)),
+    wf5MedianFlat: median(fiveSplits.map((split) => split.flat)),
+    loo: Math.exp(median(modelErrors)),
+    looFlat: Math.exp(median(baselineErrors)),
   };
 }
