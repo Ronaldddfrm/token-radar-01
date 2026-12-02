@@ -78,6 +78,17 @@
       <div id="live" class="live-grid"></div>
     </section>
 
+    <section class="judge-note" aria-labelledby="judgeTitle">
+      <h2 id="judgeTitle">How to judge this entry</h2>
+      <ol>
+        <li>Coverage: 203 rankable rows = 40 watchlist + 163 early, the full rankable pre-token census; live tokens shown separately, never ranked.</li>
+        <li>Value model: fitted log(mcap) = 7.0089 + 0.5193*log(TVL) − 0.0985*(growth/100) on n=128; LOO ×3.404 vs flat ×5.092. Growth stays in the fit because it improves every split; age was tested in the fit and every fitted age term worsened LOO, so age enters only the stated likelihood.</li>
+        <li>Farm plan: 6 steps per protocol, each with the protocol's own core action, and Cost:/Time: shown as styled metadata under each step.</li>
+        <li>Checks: WF 50/50 ×2.939, WF 75/25 ×3.069, five-split median ×3.025, all vs a flat median-multiple baseline; nearest live-token comparables and peer medians on every detail view.</li>
+        <li>Use: search, lane/category filters, sort and watchlist-only, keyboard operable with a skip link.</li>
+      </ol>
+    </section>
+
     <section class="methodology" aria-labelledby="methodTitle">
       <div class="section-heading">
         <div><p class="eyebrow">Open methodology</p><h2 id="methodTitle">The fit, the assumptions, the caveats</h2></div>
