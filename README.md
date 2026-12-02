@@ -4,49 +4,60 @@
 [![rank](https://make.fun/badge/token-radar-01/Ronaldddfrm/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/Ronaldddfrm/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-A transparent radar for valuing pre-token protocols and turning each estimate into a concrete farming plan. Built for the [Token Radar bounty](https://make.fun/bounty/token-radar-01) on make.fun.
+Token Radar is a fitted-value radar for the full rankable pre-token census in the
+sealed 2026-11-14 DefiLlama snapshot. It ranks 203 protocols: all 40 watchlist
+entries plus 163 earlier opportunities below or outside the watchlist. Live-token
+protocols appear separately as market references and are never ranked.
 
-## What it does
+## Value model
 
-- **Ranks 203 pre-token protocols by fitted implied value:** the complete rankable census of 40 watchlist protocols plus 163 early protocols. Another 24 live-token protocols appear separately at their recorded market values and are never ranked.
-- **Fits value with V1a (`radar-4`):** `log(mcap) = 7.008880 + 0.519252*log(TVL) - 0.098546*(growth/100)`, using ridge regression on 128 live-token protocols with fixed penalties of TVL 3 and growth 30. Growth carries material weight: its clipped range produces about a 16% fitted-value swing. Age is **not** in the value regression; it enters only the explicitly stated likelihood assumption.
-- **Reports held-out validation honestly:** leave-one-out ×3.404 versus flat ×5.092; 50/50 ×2.939 versus ×4.888; 75/25 ×3.069 versus ×4.059; five-split median ×3.025 versus ×4.245. Splits preserve snapshot order, not chronology. Error is the exponentiated upper-middle median absolute log error, and flat is each training fold's median market-cap/TVL baseline.
-- **Makes every row actionable:** six costed farm steps with time estimates, protocol-specific actions and per-$1k figures. Implied value = fitted FDV × 7.5% assumed airdrop share × stated likelihood. Neither a launch nor a reward is promised.
-- **Provides a static, network-free dashboard:** sortable/filterable board, per-protocol details with comparables and farm plans, live-token market references, and a complete method section.
+The entry retains V1a, fitted at runtime on 128 live-token protocols with positive
+market cap and TVL:
 
-*Census footnote: the snapshot holds 758 protocols. A further 139 pre-token rows outside the rankable census comprise 86 bridge-family + 42 CEX + 11 versioned names. See `FIT-NOTES.md` for complete accounting.*
-
-## What changed in r6
-
-- Replaced r5's value fit with **V1a**: growth now has a material fitted effect at penalty 30, while age moves out of the regression and remains solely in the stated-assumption likelihood.
-- Restored the full **203-row board** by treating null growth as neutral in ranking and valuation; this recovers `estate-protocol` and `swan-dao` without special-casing either protocol.
-- Describes validation splits accurately as **snapshot-order splits**, never chronological walk-forward tests, and documents small-fold noise and model-selection caveats.
-- Re-authored the dashboard with compact numeric columns and a hard-capped Chains column so Rank through Per $1k fit in a 1440px screenshot.
-- Re-took all screenshots from the actual r6 dashboard: board, protocol detail and filtered view.
-
-## Run it
-
-Requires **Node 24** and has **no dependencies**.
-
-```sh
-mkdir -p out
-MAKEFUN_OUTPUT_DIR=out node main.ts --input <path-to-snapshot.json>
+```
+log(mcap) = 7.0089 + 0.5193*log(TVL) − 0.0985*(growth/100)
 ```
 
-The entry reads the sealed snapshot, fits and validates the model, then writes:
+Growth is seven-day TVL change clipped to −60%…+120%; missing growth is neutral.
+The ridge penalties are TVL 3 and growth 30, with an unpenalised intercept. Age is
+not a value-regression term. Implied value is fitted FDV multiplied by an assumed
+7.5% airdrop share and a separately stated size/growth/maturity likelihood.
 
-- `out/board.json` — the ranked 203-row board with farm steps.
-- `out/data.js` — the dashboard's data.
-- `out/dashboard/` — the three-file static dashboard.
-- `out/screenshots/` — three dashboard captures.
-- `out/dossier.json` — the make.fun dossier built from the output.
+Validation uses snapshot-order splits and exponentiated upper-middle median
+absolute log error. Leave-one-out is ×3.404, WF 50/50 is ×2.939, WF 75/25 is
+×3.069, and the five-split median is ×3.025. Each is shown against a flat
+median-multiple baseline refitted on every training fold. These ordered splits
+are not chronological or forward-in-time tests.
 
-Re-running against the same snapshot produces byte-identical `board.json`, `data.js`, and `dossier.json`.
+## Census
 
-## Files
+The 758 snapshot protocols comprise 144 recording a market cap, 342 recording no
+token, and 272 with partial token fields. The 203-row rankable census excludes a
+further 139 pre-token rows in bridge-family, CEX, or versioned-name groups.
+Category peer medians and nearest live-token comparables provide context in each
+detail view without changing the fitted value.
 
-- `main.ts` — entrypoint, output writer and dossier generation.
-- `lib/model.ts` — census selection, pricing, likelihood, comparables and farm plans.
-- `lib/fit.ts` — V1a ridge fitting, prediction and fold-aware validation.
-- `dashboard/` — `index.html`, `app.js` and `app.css`.
-- `FIT-NOTES.md` — candidate measurements, model choice, census and caveats.
+## Dashboard
+
+The offline dashboard provides search, lane and category filters, sorting, a
+watchlist-only view, keyboard-operable rows, a skip link, and protocol dialogs.
+Every protocol has a six-step farm plan tailored to its category and chain, with
+Cost:/Time: displayed as styled metadata beneath each action. Costs and holding
+periods are planning estimates, not guarantees of a launch or reward.
+
+A “How to judge this entry” panel summarises coverage, the fitted model and its
+validation, farm-plan construction, comparables, and accessibility features.
+The methodology section also distinguishes fitted estimates from assumptions.
+
+## Build
+
+From the repository root:
+
+```sh
+MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-r6-kit/input/snapshot.json
+```
+
+The build reads the sealed snapshot and writes `out/board.json`, `out/data.js`,
+`out/dashboard/`, `out/screenshots/`, and `out/dossier.json`. The dossier is built
+from the delivered dashboard and screenshots with `buildDossier`. No network
+access or third-party runtime dependency is required.
